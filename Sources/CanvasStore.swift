@@ -6,8 +6,8 @@ struct CanvasRoute: Equatable {
     let title: String
 }
 
-private enum StoreError: LocalizedError {
-    case unavailable, incompatible, busy, noRoute, ambiguous, changed, missing
+enum StoreError: LocalizedError {
+    case unavailable, incompatible, busy, noRoute, ambiguous, changed, missing, duplicateTitle
 
     var errorDescription: String? {
         switch self {
@@ -17,6 +17,7 @@ private enum StoreError: LocalizedError {
         case .noRoute: return "请在 Codex 中打开一段已保存的本地对话。"
         case .ambiguous: return "检测到多个不同的 Codex 窗口或账户，暂时无法确认当前对话。"
         case .changed: return "Codex 已切换对话，正在重新同步。"
+        case .duplicateTitle: return "有多个同名对话，已暂停同步。请为当前对话改一个不同的标题。"
         case .missing: return "这段对话尚未保存到本机，或已归档。"
         }
     }
@@ -87,11 +88,14 @@ final class CanvasStore {
     private let global: ReadDatabase
     private let state: ReadDatabase
     private let history: ReadDatabase
+    private let windowTitle: () throws -> String?
     private var lastRoute: CanvasRoute?
     private var version: (Int, Int64)?
     private var previous = [CanvasMessage]()
 
-    init(home: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")) {
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex"),
+         windowTitle: @escaping () throws -> String? = { nil }) {
+        self.windowTitle = windowTitle
         global = ReadDatabase(home, ".codex-global-state.sqlite")
         state = ReadDatabase(home, "state_5.sqlite")
         history = ReadDatabase(home, "thread_history_1.sqlite")
@@ -101,8 +105,10 @@ final class CanvasStore {
         var id: String?
         try global.query("SELECT value FROM settings WHERE key = 'desktop-last-route-v1'") { row in
             guard let raw = sqlite3_column_text(row, 0),
-                  let value = try? JSONSerialization.jsonObject(with: Data(bytes: raw, count: Int(sqlite3_column_bytes(row, 0)))) as? [String: Any],
-                  let route = value["route"] as? String, route.hasPrefix("/local/"),
+                  let value = try? JSONSerialization.jsonObject(
+                      with: Data(bytes: raw, count: Int(sqlite3_column_bytes(row, 0))), options: .fragmentsAllowed),
+                  let route = (value as? String) ?? ((value as? [String: Any])?["route"] as? String),
+                  route.hasPrefix("/local/"),
                   let uuid = UUID(uuidString: String(route.dropFirst("/local/".count))) else {
                 throw StoreError.noRoute
             }
@@ -111,7 +117,24 @@ final class CanvasStore {
             id = candidate
         }
         guard let id else { throw StoreError.noRoute }
-        return id
+        // The desktop can keep the previous route after the visible page
+        // changes. Only override a valid local route for one exact title.
+        // Never choose between duplicates by recency or read their messages.
+        guard let title = try windowTitle() else { return id }
+        guard !title.isEmpty, !["Codex", "ChatGPT", "新对话", "新聊天", "New chat", "New thread"].contains(title)
+            else { throw StoreError.noRoute }
+        var match: String?
+        try state.query("""
+            SELECT id FROM threads WHERE archived = 0
+              AND COALESCE(NULLIF(trim(name), ''), trim(title)) = ? LIMIT 2
+            """, id:title) { row in
+            guard match == nil else { throw StoreError.duplicateTitle }
+            guard let raw = sqlite3_column_text(row,0),
+                  let uuid = UUID(uuidString:String(cString:raw)) else { throw StoreError.incompatible }
+            match = uuid.uuidString.lowercased()
+        }
+        guard let match else { throw StoreError.missing }
+        return match
     }
 
     func route() throws -> CanvasRoute {
@@ -142,7 +165,14 @@ final class CanvasStore {
         var next = [CanvasMessage]()
         try history.query("""
             SELECT item_id, item_json, item_type FROM thread_items
-            WHERE thread_id = ? AND item_type IN ('userMessage','agentMessage')
+            WHERE thread_id = ? AND (
+                item_type IN ('userMessage','agentMessage')
+                OR CASE WHEN item_type='functionCallOutput' AND json_valid(item_json) THEN
+                    json_extract(item_json,'$.namespace')='codex_app'
+                    AND json_extract(item_json,'$.kind')='delegation'
+                    AND json_extract(item_json,'$.name') IN ('create_thread','send_message_to_thread')
+                ELSE 0 END
+            )
             ORDER BY rollout_ordinal
             """, id: route.id) { row in
             guard let key = sqlite3_column_text(row, 0), let data = sqlite3_column_blob(row, 1),
@@ -151,19 +181,42 @@ final class CanvasStore {
             guard let item = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
                 throw StoreError.incompatible
             }
-            let user = String(cString: kind) == "userMessage"
+            let type = String(cString: kind)
+            // Only the message delivered into this conversation. Do not read
+            // the source conversation or display its ID or any tool results.
+            if type == "functionCallOutput" {
+                if let output = item["output"] as? String, let prompt = Self.incoming(output) {
+                    next.append(CanvasMessage(id:String(cString:key), isUser:true, text:prompt, forwarded:true))
+                }
+                return
+            }
+            let user = type == "userMessage"
             if let text = Self.message(item, user: user) {
                 next.append(CanvasMessage(id: String(cString: key), isUser: user, text: text))
             }
         }
         guard try currentID() == route.id else { throw StoreError.changed }
         version = stamp
-        if same, previous.elementsEqual(next, by: { $0.id == $1.id && $0.isUser == $1.isUser && $0.text == $1.text }) {
+        if same, previous == next {
             return nil
         }
         lastRoute = route
         previous = next
         return next
+    }
+
+    private static func incoming(_ envelope: String) -> String? {
+        let text = envelope.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard text.hasPrefix("<codex_delegation>"), text.hasSuffix("</codex_delegation>"),
+              let start = text.range(of:"<input>"), let end = text.range(of:"</input>",options:.backwards),
+              start.upperBound <= end.lowerBound else { return nil }
+        let content = text[start.upperBound..<end.lowerBound]
+        guard !content.contains("<") else { return nil }
+        let prompt = String(content)
+            .replacingOccurrences(of:"&lt;",with:"<").replacingOccurrences(of:"&gt;",with:">")
+            .replacingOccurrences(of:"&quot;",with:"\"").replacingOccurrences(of:"&apos;",with:"'")
+            .replacingOccurrences(of:"&amp;",with:"&").trimmingCharacters(in:.whitespacesAndNewlines)
+        return prompt.isEmpty ? nil : prompt
     }
 
     private static func message(_ item: [String: Any], user: Bool) -> String? {

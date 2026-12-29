@@ -3,7 +3,7 @@ import AppKit
 // Only the empty primary composer may be filled. No global keystrokes, sends,
 // clipboard reads or writes to the Codex databases are used for this operation.
 enum ComposerError: LocalizedError {
-    case permission, switched, unsupported, draft, verification, uncertain
+    case permission, switched, unsupported, draft, verification, uncertain, rejected, unchanged
     var errorDescription: String? {
         switch self {
         case .permission: return "请在系统设置的辅助功能中允许句光，或点复制。"
@@ -11,6 +11,8 @@ enum ComposerError: LocalizedError {
         case .unsupported: return "未找到主对话输入框，请复制追问。"
         case .draft: return "输入框里已有草稿，已保留原文。"
         case .verification: return "无法核对当前对话，请复制追问。"
+        case .rejected: return "Codex 未接受文字，点复制后手动粘贴。"
+        case .unchanged: return "输入框仍为空，可复制追问后粘贴。"
         case .uncertain: return "请检查 Codex 输入框。未确认填入，未发送。"
         }
     }
@@ -159,16 +161,27 @@ enum CanvasComposer {
         guard try sameWindow(), let focused = page.value(page.app,"AXFocusedUIElement"),
               CFEqual(editor,focused) else { throw ComposerError.switched }
         guard blank(page,editor) else { throw ComposerError.draft }
-        // Insert at the empty selection. Don't replace the field's value and
-        // never retry an ambiguous write (Electron can apply it asynchronously).
-        guard !cancelled(), AXUIElementSetAttributeValue(editor,"AXSelectedText" as CFString,prompt as CFString) == .success
-            else { throw ComposerError.uncertain }
-        for _ in 0..<6 {
-            Thread.sleep(forTimeInterval:0.075)
+        // Electron can expose AXSelectedText as writable yet leave the editor
+        // empty. Use a single AXValue write only on a verified blank composer.
+        // Never retry writes or post a key event. A late write might be applied.
+        guard !cancelled(), front()?.processIdentifier == pid else { throw ComposerError.switched }
+        guard blank(page,editor) else { throw ComposerError.draft }
+        let rc = AXUIElementSetAttributeValue(editor,"AXValue" as CFString,prompt as CFString)
+        let expected = normalized(prompt)
+        var confirmed = false
+        for _ in 0..<18 {
+            Thread.sleep(forTimeInterval:0.09)
             guard try sameWindow() else { throw ComposerError.uncertain }
-            if let value = page.value(editor,"AXValue") as? String,
-               value.filter({ !$0.isWhitespace }) == prompt.filter({ !$0.isWhitespace }) { return }
+            if let value = page.value(editor,"AXValue") as? String, normalized(value) == expected {
+                if confirmed { return }
+                confirmed = true
+            } else { confirmed = false }
         }
+        if blank(page,editor) { throw rc == .success ? ComposerError.unchanged : ComposerError.rejected }
         throw ComposerError.uncertain
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.precomposedStringWithCanonicalMapping.filter { !$0.isWhitespace && $0 != "\u{200b}" }
     }
 }

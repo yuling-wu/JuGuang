@@ -4,6 +4,7 @@ struct CanvasMessage: Equatable {
     let id: String
     let isUser: Bool
     let text: String
+    var forwarded = false
 }
 
 struct KnowledgeNode: Identifiable, Equatable {
@@ -21,6 +22,8 @@ enum KnowledgeTree {
     private struct Round {
         let source: String
         let question: String
+        let forwarded: Bool
+        var firstReplyID: String?
         var answers = [String]()
     }
     private struct Topic {
@@ -35,9 +38,13 @@ enum KnowledgeTree {
             let text = trim(m.text)
             guard !text.isEmpty else { continue }
             if m.isUser || rounds.isEmpty {
-                rounds.append(Round(source: m.id, question: m.isUser ? text : ""))
+                rounds.append(Round(source: m.id, question: m.isUser ? text : "", forwarded:m.forwarded))
             }
-            if !m.isUser { rounds[rounds.count - 1].answers.append(text) }
+            if !m.isUser {
+                let i = rounds.count - 1
+                if rounds[i].firstReplyID == nil { rounds[i].firstReplyID = m.id }
+                rounds[i].answers.append(text)
+            }
         }
         guard !rounds.isEmpty else { return [] }
 
@@ -74,13 +81,18 @@ enum KnowledgeTree {
             let topic = nodes[topics[topicID].index]
             anchors[reference(topic.id)] = topicID
             var body = [String]()
-            if !question.isEmpty { body.append("我\n" + question) }
+            if !question.isEmpty { body.append((round.forwarded ? "转入问题\n" : "我\n") + question) }
             if !answer.isEmpty { body.append("Codex\n" + answer) }
             let roundTitle = (topic.turn == turn ? replyTitle : userTitle) ?? replyTitle ?? userTitle ?? "第 \(turn) 轮"
             let id = "turn:\(key)"
             nodes.append(KnowledgeNode(id:id, parent:topic.id, title:roundTitle,
                                        body:body.joined(separator:"\n\n"), kind:"问答", turn:turn))
             anchors[reference(id)] = topicID
+            // Older versions indexed the first reply alone for forwarded questions.
+            if round.forwarded, let old = round.firstReplyID {
+                anchors[reference("turn:0:\(old)")] = topicID
+                anchors[reference("topic:0:\(old)")] = topicID
+            }
             let summary = [userTitle,replyTitle].compactMap { $0 }.joined(separator:"\n")
             topics[topicID].entries.append("第 \(turn) 轮 · " + (summary.isEmpty ? "查看原文" : summary))
             for (i, section) in sections(answer).enumerated() {

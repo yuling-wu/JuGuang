@@ -22,7 +22,7 @@ if [[ "$mode" == test || "$mode" == release ]]; then
     xcrun swiftc "${flags[@]}" Sources/{Page,Segments,Ruler,RulerText}.swift Tests/LayoutTests.swift -o "$work/layout-tests"
     "$work/layout-tests"
     for testName in KnowledgeTree CanvasStore CanvasGraph CanvasSession; do
-        xcrun swiftc "${flags[@]}" Sources/{Page,Segments,Ruler,RulerText,KnowledgeTree,CanvasStore,CanvasGraph,CanvasComposer,CanvasSession}.swift "Tests/${testName}Tests.swift" -o "$work/$testName"
+        xcrun swiftc "${flags[@]}" Sources/{Page,Segments,Ruler,RulerText,KnowledgeTree,CanvasStore,CanvasWindow,CanvasGraph,CanvasComposer,CanvasSession}.swift "Tests/${testName}Tests.swift" -o "$work/$testName"
         "$work/$testName"
     done
     if [[ "$mode" == test ]]; then

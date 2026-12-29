@@ -10,7 +10,7 @@ struct CanvasSnapshot {
 
 final class CanvasFeed {
     let store: CanvasStore
-    init(store: CanvasStore = CanvasStore()) { self.store = store }
+    init(store: CanvasStore = CanvasStore(windowTitle: CanvasWindow.title)) { self.store = store }
 
     // Runs only on the session's serial worker.
     func read(force: Bool) throws -> CanvasSnapshot? {
@@ -62,8 +62,10 @@ final class CanvasSession: ObservableObject {
         guard timer == nil else { refresh(force:true); return }
         feed = CanvasFeed()
         refresh(force:true)
-        timer = Timer.scheduledTimer(withTimeInterval:1.5,repeats:true) { [weak self] _ in self?.refresh() }
-        timer?.tolerance = 0.25
+        let poll = Timer(timeInterval:1.5,repeats:true) { [weak self] _ in self?.refresh() }
+        poll.tolerance = 0.15
+        RunLoop.main.add(poll,forMode:.common)
+        timer = poll
     }
     func stop(clear: Bool) {
         generation += 1

@@ -236,6 +236,8 @@ final class CanvasPanel: NSObject, NSWindowDelegate {
             suspended = false
             panel?.orderFrontRegardless()
             model.start()
+        } else if app?.bundleIdentifier == CodexPage.id {
+            model.refresh()
         }
     }
 }

@@ -8,9 +8,11 @@ JuGuang is a macOS menu bar app for reading Codex replies and navigating long co
 
 Press **Control + Option + B** in Codex to open the floating canvas. Select a node to read the original exchange. Use Command + F to search, drag to pan, and pinch to zoom. Preview the excerpt before inserting your follow-up. Insertion is experimental. Use Copy if the composer is unavailable or already contains a draft.
 
+Keep the canvas open while switching chats. With Accessibility enabled, JuGuang 2.0.4 matches the focused Codex page title to a single unarchived local conversation, even when the saved route lags behind. If titles collide, sync pauses until you give the conversation a unique name. Without Accessibility, updates depend on the saved route. Incoming questions delivered through Codex’s conversation interface appear as separate turns labeled 转入问题.
+
 | Shortcut | Mode |
 | --- | --- |
-| Control + Option + B | Open the 2.0 knowledge canvas. Select a node, enter a question, then preview or insert a draft in the main Codex conversation. |
+| Control + Option + B | Open the knowledge canvas. Select a node, enter a question, then preview or insert a draft in the main Codex conversation. |
 | Control + Option + L | A clear strip follows the pointer. Content above and below it is dimmed. |
 | Control + Option + Shift + L | Add a yellow highlight to reply text inside the strip. |
 | Control + Option + K | Focus on a sentence in place, with optional word emphasis. |
