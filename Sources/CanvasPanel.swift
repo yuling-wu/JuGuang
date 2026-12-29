@@ -59,7 +59,7 @@ struct CanvasView: View {
                     if let snapshot = model.snapshot {
                         let rounds = snapshot.nodes.filter { $0.kind == "问答" }.count
                         let topics = snapshot.nodes.filter { $0.kind == "主题" }.count
-                        Text("本机同步 · \(rounds) 轮 · \(topics) 个主题")
+                        Text("\(snapshot.route.status) · \(rounds) 轮 · \(topics) 个主题")
                     } else { Text("等待同步") }
                 }
                 .font(.system(size:11)).foregroundStyle(.secondary).lineLimit(1)

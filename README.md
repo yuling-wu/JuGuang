@@ -5,18 +5,18 @@
 <p align="center">用阅读尺逐行读 Codex 回复，用知识画布回顾长对话、选节点继续追问。</p>
 
 <p align="center">
-  <a href="https://github.com/yuling-wu/JuGuang/releases/download/v2.0.4/JuGuang-2.0.4-macOS-arm64.zip"><b>下载 Mac 版</b></a> ·
+  <a href="https://github.com/yuling-wu/JuGuang/releases/download/v2.0.5/JuGuang-2.0.5-macOS-arm64.zip"><b>下载 Mac 版</b></a> ·
   <a href="https://github.com/yuling-wu/JuGuang/releases/latest">版本与校验文件</a> ·
   <a href="docs/English.md">English</a>
 </p>
 
 <p align="center">Apple 芯片 · macOS 14 或更高版本 · 中文界面 · 本地运行</p>
 
-## 知识画布 · 2.0.4
+## 知识画布 · 2.0.5
 
 在 Codex 主对话里按 **⌃⌥B（Control + Option + B）**，或点句光菜单的「打开知识画布」。浮窗约每 1.5 秒检查一次更新。点卡片看问答原文，点数字旁的加减号收展。拖动或双指滑动画布，捏合缩放。⌘F 搜索后按回车切换匹配项，「最新」回到最后一轮。
 
-**切换对话时保持画布打开。** 已授权辅助功能时，句光读取 Codex 主页面标题，精确匹配本机未归档的对话。即使 Codex 还记着上一个对话地址，画布也能跟随当前页面。遇到重名时会暂停同步，请给当前对话改一个不同的标题。未授权时只能跟随本机保存的地址，更新可能滞后。
+**切换对话时保持画布打开。** 句光读取 Codex 保存的本地对话 ID，并通过辅助功能核对主页面。重名时，画布会比对主页面问答和同名会话的近期文字，确认后显示 ID 末六位。即使保存地址还没更新，也能根据独有片段切换。同名对话超过 12 条、当前页面缺少可区分的文字或线索冲突时，画布会暂停并自动重试。未授权辅助功能时只能跟随保存的 ID，可能滞后。
 
 ![知识画布的示例对话](docs/canvas.png)
 
@@ -62,6 +62,7 @@
 ## 数据与权限
 
 - 应用不联网、不截图。知识画布打开时只读访问本机 Codex 的三个 SQLite 数据库，用本地会话地址和可用的主页面标题定位对话，按 ID 读取文字问答。用到的文件是 `~/.codex` 下的 `.codex-global-state.sqlite`、`state_5.sqlite` 和 `thread_history_1.sqlite`。格式变化时可能无法同步。句光不会另存对话。偏好和窗口位置保存在本机。
+- 遇到同名对话时，句光在本机核对候选 ID 的近期问答。索引不完整时会只读检查 `~/.codex/sessions/` 中对应记录的末尾，每个候选最多 1.5 MiB。只用用户提问和正式回答进行匹配，工具结果和进度消息不参与，匹配片段不会另存或上传。
 - 「填入 Codex」通过辅助功能核对主对话文字与空白编辑框，写入待确认的草稿。「复制」会将追问及摘录写入系统剪贴板。发送后摘录会成为该 Codex 对话的一部分。
 - 辅助功能权限用于获取 Codex 窗口范围、定位可见回复和读取高亮所需文字。纯亮带只需要窗口范围。可随时从系统设置撤销授权。
 - 只有主动使用浮窗粘贴功能或按 ⌃⌥J 才会读取剪贴板。收起浮窗会保留本次内容，点垃圾桶或退出句光即可清除应用内的文本。
@@ -88,7 +89,7 @@ open dist/句光.app
 在下载目录中将 ZIP 与对应的 `.sha256` 文件放在一起，运行下方命令核对文件。
 
 ```bash
-shasum -a 256 -c JuGuang-2.0.4-macOS-arm64.zip.sha256
+shasum -a 256 -c JuGuang-2.0.5-macOS-arm64.zip.sha256
 ```
 
 知识画布的交互灵感来自 [KnowledgeFlow](https://github.com/whatoas/KnowledgeFlow)，句光使用 Swift 和 AppKit 在 macOS 上实现。

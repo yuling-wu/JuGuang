@@ -86,6 +86,45 @@ struct CanvasStoreTests {
         title = "Beta"
         write(state,"UPDATE threads SET name='Beta' WHERE id='\(a)'")
         mustFail { _ = try live.route() }
+        // Both titles are Beta and the saved route stays at A. The page
+        // switches independently. Only public, uniquely matched text counts.
+        let sessions = home.appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at:sessions,withIntermediateDirectories:true)
+        write(state,"ALTER TABLE threads ADD COLUMN rollout_path TEXT")
+        let shared = "this sentence belongs to both threads"
+        let left = "the red balloon crossed the river"
+        let right = "the blue boat was anchored overnight"
+        let privateLine = "hidden tool output should never become an anchor"
+        func response(_ text:String, _ role:String = "assistant", _ phase:String = "final_answer") throws -> Data {
+            let part = ["type":role == "user" ? "input_text" : "output_text","text":text]
+            let payload:[String:Any] = ["role":role,"phase":phase,"type":"message","content":[part]]
+            return try JSONSerialization.data(withJSONObject:["type":"response_item","payload":payload],options:.sortedKeys) + Data([10])
+        }
+        let fa = sessions.appendingPathComponent("rollout-date-\(a)_\(UUID().uuidString).jsonl")
+        let fb = sessions.appendingPathComponent("rollout-date-\(b).jsonl")
+        try (response(shared) + response(left,"user") + response(privateLine,"assistant","commentary")).write(to:fa)
+        try (response(shared) + response(right)).write(to:fb)
+        write(state,"UPDATE threads SET rollout_path='\(fa.path)' WHERE id='\(a)'; UPDATE threads SET rollout_path='\(fb.path)' WHERE id='\(b)'")
+        var visible = [left]
+        let duplicates = CanvasStore(home:home,windowTitle:{ "Beta" },samples:{ visible.map(CanvasComposer.key) })
+        var detected = try duplicates.route()
+        precondition(detected.identity == .confirmed && detected.id == a)
+        visible = [shared,right]
+        mustFail { _ = try duplicates.messages(for:detected,force:true) }
+        detected = try duplicates.route()
+        precondition(detected.id == b && detected.status.hasSuffix(String(b.suffix(6))))
+        for lines in [[shared], [left,right], [privateLine], ["unrelated window text"], []] {
+            visible = lines
+            mustFail { _ = try duplicates.route() }
+        }
+        visible = [right]
+        try FileManager.default.moveItem(at:fb,to:home.appendingPathComponent(fb.lastPathComponent))
+        try FileManager.default.createSymbolicLink(at:fb,withDestinationURL:home.appendingPathComponent(fb.lastPathComponent))
+        mustFail { _ = try duplicates.route() }
+        visible = [left]
+        let restored = try duplicates.route()
+        precondition(restored.id == a)
+        print("Passed same-title ID round trip, shared/conflicting text, commentary exclusion and symlink rejection")
         write(state,"UPDATE threads SET name='Experiment' WHERE id='\(a)'")
         write(state,"UPDATE threads SET archived=1 WHERE id='\(b)'")
         mustFail { _ = try live.route() }

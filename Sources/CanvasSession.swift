@@ -10,7 +10,7 @@ struct CanvasSnapshot {
 
 final class CanvasFeed {
     let store: CanvasStore
-    init(store: CanvasStore = CanvasStore(windowTitle: CanvasWindow.title)) { self.store = store }
+    init(store: CanvasStore = CanvasStore(windowTitle: CanvasWindow.title, samples: CanvasComposer.samples)) { self.store = store }
 
     // Runs only on the session's serial worker.
     func read(force: Bool) throws -> CanvasSnapshot? {

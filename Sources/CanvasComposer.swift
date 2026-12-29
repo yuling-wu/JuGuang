@@ -96,8 +96,27 @@ enum CanvasComposer {
         return scan(window,0)
     }
 
+    static func samples() throws -> [String] {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier:CodexPage.id)
+            .first(where:{ !$0.isTerminated }) else { throw StoreError.changed }
+        let page = CodexPage(app)
+        guard let window = page.focusedWindow(), let main = primary(page,window) else { throw StoreError.changed }
+        var lines = [String]()
+        _ = visitText(page, main.scroll) { text in
+            let sample = key(String(text.prefix(160)))
+            if sample.count >= 10 { lines.append(sample) }
+            return lines.count >= 18
+        }
+        guard let active = page.focusedWindow(), CFEqual(window,active) else { throw StoreError.changed }
+        return lines
+    }
+
     private static func corroborated(_ page: CodexPage, _ scroll: AXUIElement, _ messages: [CanvasMessage]) -> Bool {
         let transcript = messages.suffix(60).map{ key(String($0.text.prefix(30000))) }.joined(separator:"\n")
+        return visitText(page,scroll) { matches($0,in:transcript) }
+    }
+
+    private static func visitText(_ page:CodexPage, _ scroll:AXUIElement, _ visit:(String)->Bool) -> Bool {
         var budget = 520
         let end = ProcessInfo.processInfo.systemUptime + 1.6
         func check(_ node: AXUIElement, _ depth:Int, _ inside:Bool) -> Bool {
@@ -107,7 +126,7 @@ enum CanvasComposer {
             if ["AXTextArea","AXTextField","AXButton","AXImage","AXMenu"].contains(role) { return false }
             if role == "AXStaticText" {
                 guard inside, let text = page.value(node,"AXValue") as? String else { return false }
-                return matches(text,in:transcript)
+                return visit(text)
             }
             let classes = page.classes(node)
             if classes.contains(where:{$0.hasPrefix("ComposerLayoutBody-")}) { return false }
@@ -133,7 +152,7 @@ enum CanvasComposer {
         throws -> (CodexPage, AXUIElement, AXUIElement) {
         guard AXIsProcessTrusted() else { throw ComposerError.permission }
         guard let process = front(), process.processIdentifier == pid,
-              try store.route().id == route.id else { throw ComposerError.switched }
+              try store.route() == route else { throw ComposerError.switched }
         let page = CodexPage(process)
         guard let window = page.focusedWindow(),
               let found = primary(page,window) else { throw ComposerError.unsupported }
@@ -147,7 +166,7 @@ enum CanvasComposer {
         let (page,window,editor) = try target(pid:pid,route:route,store:store,messages:messages)
         func sameWindow() throws -> Bool {
             guard !cancelled(), front()?.processIdentifier == pid, let active = page.focusedWindow(),
-                  CFEqual(active,window), try store.route().id == route.id,
+                  CFEqual(active,window), try store.route() == route,
                   let container = page.value(editor,"AXWindow"),
                   CFGetTypeID(container) == AXUIElementGetTypeID(), CFEqual(container,window) else { return false }
             return true
