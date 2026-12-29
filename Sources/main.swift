@@ -8,13 +8,18 @@ private func hotHandler(_ next: EventHandlerCallRef?, _ event: EventRef?, _ data
     guard let event = event, GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &hot) == noErr, hot.signature == signature else { return OSStatus(eventNotHandledErr) }
     let id = hot.id
     DispatchQueue.main.async {
-        guard let delegate = NSApp.delegate as? Delegate, delegate.shortcutsAllowed else { return }
+        guard let delegate = NSApp.delegate as? Delegate else { return }
+        if id == 5 && (delegate.shortcutsAllowed || delegate.canvas.isKey) { delegate.toggleCanvas(); return }
+        guard delegate.shortcutsAllowed else { return }
         if id == 1 { delegate.paste() } else if id == 2 { delegate.togglePlain() } else if id == 3 { delegate.togglePage() } else if id == 4 { delegate.toggleHighlighted() }
     }
     return noErr
 }
 
 final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    let canvas = CanvasPanel()
+    private var canvasItem: NSMenuItem!
+    private var canvasHotKey: EventHotKeyRef?
     let state = Reading()
     let ruler = Ruler()
     lazy var inline = InlineFocus()
@@ -74,6 +79,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.status.button?.image = NSImage(systemSymbolName:self.inline.active ? "highlighter" : "text.viewfinder",accessibilityDescription:"句光")
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] event in
+            if let s = self, s.canvas.isKey {
+                let flags = event.modifierFlags.intersection([.control,.command,.option,.shift])
+                if flags.isEmpty && event.keyCode == kVK_Escape { s.canvas.close(); return nil }
+                if flags == .command && event.keyCode == kVK_ANSI_V {
+                    NSApp.sendAction(#selector(NSText.paste(_:)),to:nil,from:nil)
+                    return nil
+                }
+            }
             guard let s = self, s.window.isKeyWindow, event.modifierFlags.intersection([.command,.control,.option]).isEmpty else { return event }
             switch Int(event.keyCode) {
             case kVK_Escape: s.dismiss()
@@ -86,10 +99,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return nil
         }
         if CommandLine.arguments.contains("--show-reader") { show() }
+        if CommandLine.arguments.contains("--show-canvas") { toggleCanvas() }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows flag:Bool) -> Bool { show(); return false }
     func applicationWillTerminate(_ note:Notification) {
+        canvas.close(restore:false)
+        setCanvasKey(false)
         inline.stop()
         ruler.stop()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -97,6 +113,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let m = monitor { NSEvent.removeMonitor(m) }
     }
     @objc func show() {
+        canvas.close(restore:false)
         cancelPending()
         inline.stop()
         ruler.stop()
@@ -114,6 +131,30 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     @objc func paste() { state.paste() }
+    @objc func closeActive() {
+        if canvas.isKey { canvas.close() } else { dismiss() }
+    }
+    @objc func toggleCanvas() {
+        if canvas.open && canvas.panel?.isVisible == true { canvas.close(); return }
+        cancelPending()
+        inline.stop()
+        ruler.stop()
+        window.orderOut(nil)
+        canvas.show()
+        setCanvasKey(true)
+    }
+    private func setCanvasKey(_ allowed:Bool) {
+        if !allowed {
+            if let key = canvasHotKey { UnregisterEventHotKey(key) }
+            canvasHotKey = nil
+        } else if handlerInstalled && canvasHotKey == nil {
+            var ref: EventHotKeyRef?
+            if RegisterEventHotKey(UInt32(kVK_ANSI_B),UInt32(controlKey | optionKey),
+                                   EventHotKeyID(signature:signature,id:5),GetApplicationEventTarget(),0,&ref) == noErr {
+                canvasHotKey = ref
+            }
+        }
+    }
     func cancelPending() {
         permissionCheck?.invalidate()
         permissionCheck = nil
@@ -143,6 +184,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func frontChanged(_ note:Notification) {
         let front = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         let allowed = !codexOnly || front?.bundleIdentifier == CodexPage.id
+        canvas.foreground(front)
+        setCanvasKey(allowed || (canvas.open && front?.processIdentifier == ProcessInfo.processInfo.processIdentifier))
         setShortcuts(allowed)
         if !allowed {ruler.suspend()}
         else if ruler.enabled {ruler.update(force:true)}
@@ -152,6 +195,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         inline.fullScreen = !codexOnly
         ruler.codexOnly = codexOnly
         window.hidesOnDeactivate = codexOnly
+        setCanvasKey(shortcutsAllowed || canvas.isKey)
         setShortcuts(shortcutsAllowed)
     }
     @objc func toggleScope() {
@@ -161,6 +205,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func toggleAccent() {inline.accent.toggle()}
     @objc func togglePage() {
+        canvas.close(restore:false)
         if inline.active { inline.stop(); return }
         cancelPending()
         ruler.stop()
@@ -181,6 +226,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func toggleHighlighted() { switchRuler(.highlighted) }
     @objc func togglePlain() { switchRuler(.plain) }
     private func switchRuler(_ mode:Ruler.Mode) {
+        canvas.close(restore:false)
         cancelPending()
         inline.stop()
         if !ruler.enabled { dismiss() }
@@ -192,6 +238,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func setHeight(_ sender:NSMenuItem) { ruler.height = CGFloat(sender.tag) }
     func menuWillOpen(_ menu:NSMenu) {
+        canvasItem.title = (canvas.panel?.isVisible == true ? "收起知识画布" : "打开知识画布")
+            + (canvasHotKey == nil && shortcutsAllowed ? "     快捷键已占用" : "     ⌃⌥B")
         for item in shadeItems {item.state = item.tag == inline.opacity ? .on : .off}
         scopeItem.state = codexOnly ? .on : .off
         accessItem.title = AXIsProcessTrusted() ? "辅助功能已授权" : "辅助功能未授权"
@@ -211,13 +259,18 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let app = NSMenu(title:"句光")
         bar.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = app
         add(app,"打开阅读窗",#selector(show),"0")
-        add(app,"收起阅读窗",#selector(dismiss),"w")
+        add(app,"收起浮窗",#selector(closeActive),"w")
+        add(app,"知识画布",#selector(toggleCanvas))
         app.addItem(.separator())
         app.addItem(withTitle:"退出句光",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         let edit = NSMenu(title:"阅读")
         bar.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = edit
         add(edit,"切换 Codex 原页逐句",#selector(togglePage))
         add(edit,"粘贴并阅读",#selector(paste),"v")
+        edit.addItem(withTitle:"拷贝",action:#selector(NSText.copy(_:)),keyEquivalent:"c")
+        edit.addItem(withTitle:"剪切",action:#selector(NSText.cut(_:)),keyEquivalent:"x")
+        edit.addItem(withTitle:"全选",action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
+        edit.addItem(withTitle:"撤销",action:Selector(("undo:")),keyEquivalent:"z")
         add(edit,"切换纯亮带",#selector(togglePlain))
         add(edit,"切换高亮阅读尺",#selector(toggleHighlighted))
         NSApp.mainMenu = bar
@@ -226,6 +279,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         status.button?.toolTip = "句光"
         let menu = NSMenu()
         menu.delegate = self
+        canvasItem = add(menu,"打开知识画布     ⌃⌥B",#selector(toggleCanvas))
+        menu.addItem(.separator())
         accessItem = menu.addItem(withTitle:"辅助功能",action:nil,keyEquivalent:"")
         scopeItem = add(menu,"仅在 Codex 中使用",#selector(toggleScope))
         pageItem = add(menu,"开启原页逐句",#selector(togglePage))

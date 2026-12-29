@@ -2,21 +2,31 @@
 
 <h1 align="center">句光 · JuGuang</h1>
 
-<p align="center">在 Codex 的长回复里，读到哪儿，亮到哪儿。</p>
+<p align="center">用阅读尺逐行读 Codex 回复，用知识画布回顾长对话、选节点继续追问。</p>
 
 <p align="center">
-  <a href="https://github.com/yuling-wu/JuGuang/releases/latest/download/JuGuang-1.9-macOS-arm64.zip"><b>下载 Mac 版</b></a> ·
+  <a href="https://github.com/yuling-wu/JuGuang/releases/download/v2.0/JuGuang-2.0-macOS-arm64.zip"><b>下载 Mac 版</b></a> ·
   <a href="https://github.com/yuling-wu/JuGuang/releases/latest">版本与校验文件</a> ·
   <a href="docs/English.md">English</a>
 </p>
 
 <p align="center">Apple 芯片 · macOS 14 或更高版本 · 中文界面 · 本地运行</p>
 
+## 知识画布 · 2.0 新功能
+
+在 Codex 主对话里按 **⌃⌥B（Control + Option + B）**，或点句光菜单的「打开知识画布」。浮窗会跟随本机保存的主对话，约每 1.5 秒检查一次更新。点卡片看问答原文，点数字旁的加减号收展。拖动或双指滑动画布，捏合缩放。⌘F 搜索后按回车切换匹配项，「最新」回到最后一轮。
+
+![知识画布的示例对话](docs/canvas.png)
+
+选中节点后写下问题，可预览摘录。点「填入 Codex」或按 ⌘↩，待检查通过后到主对话确认发送。回填功能仍在试验中，句光不会自动发送。没有辅助功能权限、已有草稿或无法核对窗口时，可以点「复制」。保留追问中的句光编号，有助于把新问答归回原主题。编号来自节点标识，不包含账号信息。
+
+仅支持桌面端已保存的本地文字问答。侧聊、未保存的内容、工具和进度信息不在同步范围内。用关键词和 Markdown 标题在本机组织主题，可能有错分。多窗口切换时同步可能滞后，追问前请核对画布上方的对话标题。关闭画布会清空其中的临时草稿。切换至其他应用会隐藏画布并暂停同步。
+
+## 阅读尺
+
 <p align="center"><img src="docs/ruler.png" alt="阅读尺遮暗上下区域，亮带中的文字带有淡黄色高亮" width="500"></p>
 
 读一长段回复时，试试把鼠标停在舒服的位置，用触控板滚动页面。文字进入亮带时渐渐亮起，移出去就恢复原样。喜欢安静一点的画面，也可以只保留亮带。
-
-## 先试这两个快捷键
 
 | 快捷键 | 效果 |
 | --- | --- |
@@ -28,7 +38,7 @@
 ## 安装
 
 1. 从 [Releases](https://github.com/yuling-wu/JuGuang/releases/latest) 下载以 `macOS-arm64.zip` 结尾的文件，解压后把 **句光.app** 拖到「应用程序」，再打开。它常驻屏幕顶部的菜单栏，启动时不会弹出窗口。
-2. 切回 **Codex 桌面版**，将鼠标放在回复上，按 **⌃⌥L**。如果系统请求辅助功能权限，请在「系统设置 → 隐私与安全性 → 辅助功能」里允许句光。菜单栏第一行可以查看授权状态。
+2. 切回 **Codex 桌面版**，将鼠标放在回复上，按 **⌃⌥L**。如果系统请求辅助功能权限，请在「系统设置 → 隐私与安全性 → 辅助功能」里允许句光。在句光菜单中可以查看授权状态。
 3. 默认勾选「仅在 Codex 中使用」。切到其他应用会隐藏遮罩并释放快捷键，切回来自动恢复。取消勾选后，其他应用也能用纯亮带。
 
 下载包使用本地临时签名，未经过 Apple 开发者 ID 签名和公证。macOS 可能拦截首次启动。请先核对来源和校验文件，阅读 [Apple 的安全打开说明](https://support.apple.com/zh-cn/102445)，或从下方源码自行构建。如果系统报告恶意软件或文件损坏，请停止安装。
@@ -49,7 +59,8 @@
 
 ## 数据与权限
 
-- 应用本身不联网，不读聊天记录文件，不截图，不保存阅读历史。偏好设置保存在本机。
+- 应用不联网、不截图。知识画布打开时只读访问本机 Codex 的三个 SQLite 数据库，按桌面主对话 ID 读取标题和文字问答。用到的文件是 `~/.codex` 下的 `.codex-global-state.sqlite`、`state_5.sqlite` 和 `thread_history_1.sqlite`。格式变化时可能无法同步。句光不会另存对话。偏好和窗口位置保存在本机。
+- 「填入 Codex」通过辅助功能核对主对话文字与空白编辑框，写入待确认的草稿。「复制」会将追问及摘录写入系统剪贴板。发送后摘录会成为该 Codex 对话的一部分。
 - 辅助功能权限用于获取 Codex 窗口范围、定位可见回复和读取高亮所需文字。纯亮带只需要窗口范围。可随时从系统设置撤销授权。
 - 只有主动使用浮窗粘贴功能或按 ⌃⌥J 才会读取剪贴板。收起浮窗会保留本次内容，点垃圾桶或退出句光即可清除应用内的文本。
 - 句光是独立开发的第三方工具，与 OpenAI 无隶属关系。
@@ -75,7 +86,9 @@ open dist/句光.app
 在下载目录中将 ZIP 与对应的 `.sha256` 文件放在一起，运行下方命令核对文件。
 
 ```bash
-shasum -a 256 -c JuGuang-1.9-macOS-arm64.zip.sha256
+shasum -a 256 -c JuGuang-2.0-macOS-arm64.zip.sha256
 ```
+
+知识画布的交互灵感来自 [KnowledgeFlow](https://github.com/whatoas/KnowledgeFlow)，句光使用 Swift 和 AppKit 在 macOS 上实现。
 
 [反馈问题](https://github.com/yuling-wu/JuGuang/issues) 时请附上 macOS 版本、所用模式和复现步骤。请勿附带私人对话或密钥。

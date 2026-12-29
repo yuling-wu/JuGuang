@@ -2,21 +2,26 @@
 
 [Download for Apple silicon](https://github.com/yuling-wu/JuGuang/releases/latest) · [中文说明](../README.md)
 
-JuGuang is a macOS menu bar app for reading long replies in the Codex desktop app. The interface is in Chinese. It requires macOS 14 or later on Apple silicon.
+JuGuang is a macOS menu bar app for reading Codex replies and navigating long conversations. The interface is in Chinese. It requires macOS 14 or later on Apple silicon.
 
-![Reading ruler with gentle text highlighting](ruler.png)
+![Knowledge canvas with an example conversation](canvas.png)
+
+Press **Control + Option + B** in Codex to open the floating canvas. Select a node to read the original exchange. Use Command + F to search, drag to pan, and pinch to zoom. Preview the excerpt before inserting your follow-up. Insertion is experimental. Use Copy if the composer is unavailable or already contains a draft.
 
 | Shortcut | Mode |
 | --- | --- |
+| Control + Option + B | Open the 2.0 knowledge canvas. Select a node, enter a question, then preview or insert a draft in the main Codex conversation. |
 | Control + Option + L | A clear strip follows the pointer. Content above and below it is dimmed. |
 | Control + Option + Shift + L | Add a yellow highlight to reply text inside the strip. |
 | Control + Option + K | Focus on a sentence in place, with optional word emphasis. |
 | Control + Option + J | Read copied text in a floating window. Use Space to advance and the left arrow to go back. |
 
+![Reading ruler with gentle text highlighting](ruler.png)
+
 Unzip the release and move 句光.app to Applications. The app uses an ad hoc signature and has no Apple notarization. Check the download and its SHA-256 file before proceeding. If macOS blocks the app, consult [Apple’s guidance](https://support.apple.com/en-us/102445) or build from source. With Xcode or Command Line Tools installed, run `./build.sh test` and `./build.sh` in the project root, then open `dist/句光.app`.
 
 Launch the app, return to Codex and press Control + Option + L. Grant Accessibility access in System Settings if prompted. The default mode limits shortcuts and overlays to Codex. Uncheck **仅在 Codex 中使用** in the menu bar to use the plain ruler in other apps. Press a mode’s shortcut again to switch it off.
 
-Text stays on your Mac. The app does not make network calls, take screenshots or read chat files. It uses Accessibility to locate the active Codex window and visible text. The floating reader only accesses the clipboard when you request a paste. In-place sentence mode may change line wrapping. Highlighting can lag during fast scrolling, and some complex blocks may be skipped. Upgrading the ad hoc build may require a fresh Accessibility grant.
+The app does not make network calls or take screenshots. While open, the canvas reads the last local desktop route, thread title, user messages and final replies from Codex’s SQLite databases. Local keyword grouping can misclassify topics. Side conversations, cloud histories and unsaved replies are unsupported. Check the displayed title when using multiple windows. Explicit copy writes the excerpt and question to the clipboard. Insertion checks the active thread and empty composer using Accessibility. Review and send the draft yourself in Codex. Closing the canvas discards its drafts. In-place sentence mode may change line wrapping. Upgrading the ad hoc build may require a fresh Accessibility grant.
 
 JuGuang is an independent project and is not affiliated with OpenAI.
